@@ -72,4 +72,13 @@ describe('SidebarRoot.module.css', () => {
     expect(declarations('.fallbackBrandName')?.get('font-size')).toBe('17px')
     expect(declarations('.fallbackBrandName')?.get('white-space')).toBe('nowrap')
   })
+
+  it('reserves the macOS traffic-light inset for expanded and collapsed desktop shells', () => {
+    expect(
+      declarations(':global(:root[data-dsh-desktop-platform="macos"]) .root')?.get('padding-top'),
+    ).toBe('46px')
+    expect(
+      declarations(':global(:root[data-dsh-desktop-platform="macos"]) .root.collapsed')?.get('padding-top'),
+    ).toBe('58px')
+  })
 })

@@ -6,6 +6,8 @@ DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的�
 
 它采用**一切皆插件**的架构，并由 [Cordis](https://github.com/cordiverse/cordis) 驱动，其设计参见论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://github.com/cordiverse/paper)。
 
+本仓库是 [Code-DSH](https://github.com/Code-DSH) 为 [DeepSeek Harness Code](https://github.com/Code-DSH/deepseek-harness-code) 维护的下游版本。`0.1.1-rc.2.code.1` 基于上游 commit `b150a551b8d465e31e418e1b2eaf5e79bbb7d28e`，保留上游包名与协议；完整 package family 由桌面仓库从源码构建，不作为 DeepSeek 官方 npm 版本发布。
+
 ## 开发者预览
 
 DeepSeek Harness 目前处于 _开发者预览_ 阶段，正在快速迭代。**未来将出现破坏兼容性的变更。**
@@ -31,7 +33,7 @@ npx @deepseek-ai/dsh web
 如需从仓库源码运行：
 
 ```sh
-git clone https://github.com/deepseek-ai/deepseek-harness.git
+git clone https://github.com/Code-DSH/deepseek-harness.git
 cd deepseek-harness
 pnpm install
 pnpm run build

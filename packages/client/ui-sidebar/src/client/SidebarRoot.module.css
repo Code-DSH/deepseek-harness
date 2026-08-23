@@ -29,6 +29,14 @@
   padding: 18px 10px 6px;
 }
 
+:global(:root[data-dsh-desktop-platform="macos"]) .root {
+  padding-top: 46px;
+}
+
+:global(:root[data-dsh-desktop-platform="macos"]) .root.collapsed {
+  padding-top: 58px;
+}
+
 /* Scrollbars in the column are a pointer affordance: the shell adds this
    class whenever the pointer is not inside (SidebarRoot.tsx owns the linger),
    and rebinding ui-theme's indirection pair to `transparent` takes the thumb

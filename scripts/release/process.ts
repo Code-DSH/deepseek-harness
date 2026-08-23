@@ -4,7 +4,8 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** Where and with what environment a release step runs a command. */
@@ -26,6 +27,60 @@ export interface CommandResult {
 }
 
 /**
+ * Resolve package-manager shims to their JavaScript entry points on Windows.
+ *
+ * Node refuses to spawn `.cmd` files without a shell after its command-injection
+ * hardening. Release commands run under pnpm, so its exact entry point is in
+ * `npm_execpath`; npm ships beside the active Node executable. Driving both
+ * through Node preserves argv boundaries without opting back into a shell.
+ * @param command - requested executable name.
+ * @param args - requested arguments.
+ * @param environment - child environment.
+ * @returns Executable and arguments safe for spawnSync.
+ */
+function resolveInvocation(
+  command: string,
+  args: readonly string[],
+  environment: NodeJS.ProcessEnv,
+): { command: string; args: string[] } {
+  if (process.platform !== 'win32') return { command, args: [...args] }
+  if (command === 'pnpm') {
+    const cli = environment.npm_execpath
+    if (cli !== undefined && existsSync(cli)) return { command: process.execPath, args: [cli, ...args] }
+  }
+  if (command === 'npm') {
+    const inheritedCli = environment.npm_execpath
+    if (
+      inheritedCli !== undefined
+      && basename(inheritedCli).toLowerCase() === 'npm-cli.js'
+      && existsSync(inheritedCli)
+    ) {
+      return { command: process.execPath, args: [inheritedCli, ...args] }
+    }
+    const cli = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')
+    if (existsSync(cli)) return { command: process.execPath, args: [cli, ...args] }
+  }
+  return { command, args: [...args] }
+}
+
+/** Spawn one command with the Windows package-manager shim adaptation. */
+function spawn(
+  command: string,
+  args: readonly string[],
+  options: RunOptions,
+  stdio?: 'inherit' | ['inherit', 'pipe', 'pipe'],
+) {
+  const environment = options.env ?? process.env
+  const invocation = resolveInvocation(command, args, environment)
+  return spawnSync(invocation.command, invocation.args, {
+    cwd: options.cwd,
+    env: environment,
+    encoding: 'utf8',
+    ...stdio === undefined ? {} : { stdio },
+  })
+}
+
+/**
  * Run a command and capture its output without judging the exit status.
  * @param command - executable name.
  * @param args - command arguments.
@@ -33,7 +88,7 @@ export interface CommandResult {
  * @returns The exit status and captured streams.
  */
 export function attempt(command: string, args: readonly string[], options: RunOptions = {}): CommandResult {
-  const result = spawnSync(command, [...args], { cwd: options.cwd, env: options.env, encoding: 'utf8' })
+  const result = spawn(command, args, options)
   if (result.error !== undefined) throw result.error
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
@@ -58,14 +113,9 @@ export function attempt(command: string, args: readonly string[], options: RunOp
  * @returns The exit status and captured streams.
  */
 export function attemptEchoed(command: string, args: readonly string[], options: RunOptions = {}): CommandResult {
-  const result = spawnSync(command, [...args], {
-    cwd: options.cwd,
-    env: options.env,
-    encoding: 'utf8',
-    // 'inherit' would leave nothing to capture, so the streams are piped and
-    // echoed instead.
-    stdio: ['inherit', 'pipe', 'pipe'],
-  })
+  // 'inherit' would leave nothing to capture, so the streams are piped and
+  // echoed instead.
+  const result = spawn(command, args, options, ['inherit', 'pipe', 'pipe'])
   if (result.error !== undefined) throw result.error
   if (result.stdout !== '') process.stdout.write(result.stdout)
   if (result.stderr !== '') process.stderr.write(result.stderr)
@@ -95,7 +145,7 @@ export function capture(command: string, args: readonly string[], options: RunOp
  * @param options - working directory and environment.
  */
 export function run(command: string, args: readonly string[], options: RunOptions = {}): void {
-  const result = spawnSync(command, [...args], { cwd: options.cwd, env: options.env, stdio: 'inherit' })
+  const result = spawn(command, args, options, 'inherit')
   if (result.error !== undefined) throw result.error
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} exited with ${String(result.status)}`)
 }

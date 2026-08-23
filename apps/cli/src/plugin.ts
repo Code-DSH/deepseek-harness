@@ -111,6 +111,12 @@ function anchorPathSpec(argument: string, cwd: string): string {
   return `${prefix}${resolve(cwd, match.groups.path)}`
 }
 
+/** Quote one argument for the Windows cmd.exe shell used by pnpm.cmd. */
+function quoteWindowsShellArgument(argument: string): string {
+  if (!/[\s"]/.test(argument)) return argument
+  return `"${argument.replace(/"/g, '""')}"`
+}
+
 /**
  * Run one `dsh plugin` invocation: init if needed, forward to pnpm, reconcile.
  * @param profile - the profile name.
@@ -126,7 +132,10 @@ export function runPlugin(profile: string, args: readonly string[]): number {
   const before = readProfileManifest(NAME, dir)
   // Windows resolves pnpm through its .cmd shim, which spawn() refuses
   // without a shell since the CVE-2024-27980 hardening.
-  const result = spawnSync('pnpm', args.map(argument => anchorPathSpec(argument, process.cwd())), {
+  const spawnArgs = args.map(argument => anchorPathSpec(argument, process.cwd()))
+  const result = spawnSync('pnpm', process.platform === 'win32'
+    ? spawnArgs.map(quoteWindowsShellArgument)
+    : spawnArgs, {
     cwd: dir,
     stdio: 'inherit',
     shell: process.platform === 'win32',

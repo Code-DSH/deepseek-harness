@@ -671,6 +671,72 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     }
   }, 90_000)
 
+  it.runIf(process.platform === 'win32')('preserves a plugin checkout path containing spaces', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-plugin-space-home-'))
+    const checkout = mkdtempSync(join(tmpdir(), 'dsh plugin checkout '))
+    try {
+      writeFileSync(join(checkout, 'package.json'), JSON.stringify({
+        name: 'space-path-bundle',
+        version: '1.0.0',
+        dsh: { bundle: { patch: './cordis.patch.yml' } },
+      }))
+      writeFileSync(join(checkout, 'cordis.patch.yml'), '[]\n')
+
+      const result = await execa(process.execPath, [dshBin, 'plugin', '--profile', 'space-path', 'add', '.'], {
+        cwd: checkout,
+        input: '',
+        timeout: 60_000,
+        killSignal: 'SIGKILL',
+        reject: false,
+        env: { DSH_HOME: home },
+      })
+
+      expect(result.exitCode).toBe(0)
+      const manifest = JSON.parse(readFileSync(join(home, 'profiles', 'space-path', 'package.json'), 'utf8')) as {
+        dependencies: Record<string, string>
+        dsh: { profile: { bundles: string[] } }
+      }
+      expect(Object.keys(manifest.dependencies)).toEqual(['space-path-bundle'])
+      expect(manifest.dsh.profile.bundles).toContain('space-path-bundle')
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+      rmSync(checkout, { recursive: true, force: true })
+    }
+  }, 90_000)
+
+  it.runIf(process.platform === 'win32')('preserves ordinary, spaced, quoted, and multiple plugin arguments', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-plugin-arguments-home-'))
+    const output = join(home, 'forwarded arguments.json')
+    try {
+      const script = "require('node:fs').writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)))"
+      const result = await execa(process.execPath, [
+        dshBin,
+        'plugin',
+        '--profile',
+        'arguments',
+        'exec',
+        'node',
+        '-e',
+        script,
+        output,
+        'plain',
+        'space value',
+        'quote"value',
+      ], {
+        input: '',
+        timeout: 60_000,
+        killSignal: 'SIGKILL',
+        reject: false,
+        env: { DSH_HOME: home },
+      })
+
+      expect(result.exitCode).toBe(0)
+      expect(JSON.parse(readFileSync(output, 'utf8'))).toEqual(['plain', 'space value', 'quote"value'])
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 90_000)
+
   it('activates a dependency that gained dsh.bundle in a later update', async () => {
     // Reconcile runs against the INSTALLED state on every successful pnpm
     // run, so `update` (not only `add`) activates a package whose newer

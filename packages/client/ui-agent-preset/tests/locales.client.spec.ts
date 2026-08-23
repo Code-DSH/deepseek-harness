@@ -11,6 +11,10 @@ describe('preset display copy', () => {
     ['code', 'presetCodeName', 'presetCodeDescription'],
     ['minimal', 'presetMinimalName', 'presetMinimalDescription'],
     ['cordis', 'presetCordisName', 'presetCordisDescription'],
+    ['anchored-standard', 'presetAnchoredStandardName', 'presetAnchoredStandardDescription'],
+    ['cordis-with-products', 'presetProductRoutingName', 'presetProductRoutingDescription'],
+    ['router-spec', 'presetRouterSpecName', 'presetRouterSpecDescription'],
+    ['router-standard', 'presetRouterStandardName', 'presetRouterStandardDescription'],
   ] as const)('localizes the shipped %s preset in English and Chinese', (id, nameKey, descriptionKey) => {
     const preset = { id, trust: 'system' as const, name: 'file name', description: 'file description' }
 
@@ -18,6 +22,16 @@ describe('preset display copy', () => {
       .toEqual({ name: en[nameKey], description: en[descriptionKey] })
     expect(presetDisplayText(preset, translate(zh)))
       .toEqual({ name: zh[nameKey], description: zh[descriptionKey] })
+  })
+
+  it('localizes product presets regardless of trust source', () => {
+    const fileCopy = { name: 'file name', description: 'file description' }
+
+    expect(presetDisplayText({ id: 'router-standard', trust: 'user', ...fileCopy }, translate(en)))
+      .toEqual({
+        name: en.presetRouterStandardName,
+        description: en.presetRouterStandardDescription,
+      })
   })
 
   it('keeps file metadata for user and unknown system presets', () => {
