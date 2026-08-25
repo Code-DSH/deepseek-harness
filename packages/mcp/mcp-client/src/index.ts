@@ -130,12 +130,15 @@ export const Config = z.union([
 // ---- Plugin apply ----
 
 /**
- * Connect one MCP server and publish its initial tool generation before activation.
+ * Connect one MCP server. Strict instances publish their initial tool generation
+ * before activation; non-fatal instances connect in the background so an
+ * unavailable external server cannot delay the containing application.
  * This entry remains explicitly `async`: Cordis treats a prototype-bearing
  * ordinary function as a constructor, whose returned Promise is not startup work.
  * @param ctx - plugin context carrying the tool registry.
  * @param config - resolved transport and server namespace configuration.
- * @returns startup readiness after connection and initial tool discovery settle.
+ * @returns startup readiness immediately for non-fatal instances, or after
+ * connection and initial tool discovery settle for strict instances.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   // Fail loud at load: reconnect misconfiguration (including programmatic
@@ -169,13 +172,22 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     return () => connection.dispose()
   }, 'mcp-client.connection')
 
-  // Block plugin activation on the initial connection + tool discovery so
-  // Cordis consumers observe the tools immediately after the fiber activates.
-  // When failOnStartupError is true, a failed initial attempt rejects the
-  // fiber (Cordis rolls it back); otherwise the error is logged and the
-  // supervisor enters its reconnect loop.
+  if (!config.failOnStartupError) {
+    // The supervisor owns operational failures and reconnect logging. This
+    // catch contains only an unexpected implementation rejection so a
+    // background startup cannot become an unhandled process rejection.
+    /* v8 ignore start -- defensive contract-violation handler */
+    void connection.ready.catch((error: unknown) => {
+      ctx.logger.error(error instanceof Error ? error : new Error(String(error)))
+    })
+    /* v8 ignore stop */
+    return
+  }
+
+  // Strict instances publish tools before activation and roll the fiber back
+  // when their first connection or synchronization fails.
   const outcome = await connection.ready
-  if (outcome.error !== undefined && config.failOnStartupError) {
+  if (outcome.error !== undefined) {
     throw new Error(`mcp-client(${config.serverName}): initial connection or tool synchronization failed`, { cause: outcome.error })
   }
 }
