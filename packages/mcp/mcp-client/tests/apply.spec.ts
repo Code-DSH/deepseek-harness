@@ -82,6 +82,11 @@ const stdioConfig: Config = {
   env: {},
   cwd: '',
   toolCallTimeoutMs: 60_000,
+  failOnStartupError: true,
+}
+
+const nonFatalStdioConfig: Config = {
+  ...stdioConfig,
   failOnStartupError: false,
 }
 
@@ -181,7 +186,21 @@ describe('apply (plugin lifecycle)', () => {
     expect(ctx.tools.get('remote')).toBeUndefined()
   })
 
-  it('keeps the Cordis plugin loading until initial discovery publishes its tools', async () => {
+  it('activates a non-fatal instance while initial discovery continues in the background', async () => {
+    const connection: PromiseWithResolvers<void> = Promise.withResolvers()
+    mockConnect.mockImplementation(async () => {
+      await connection.promise
+    })
+
+    await expect(apply(ctx, nonFatalStdioConfig)).resolves.toBeUndefined()
+    expect(mockConnect).toHaveBeenCalled()
+    expect(ctx.tools.get('mcp__srv__remote')).toBeUndefined()
+
+    connection.resolve()
+    await vi.waitFor(() => { expect(ctx.tools.get('mcp__srv__remote')).toBeDefined() })
+  })
+
+  it('keeps a strict Cordis plugin loading until initial discovery publishes its tools', async () => {
     const connection: PromiseWithResolvers<void> = Promise.withResolvers()
     mockConnect.mockImplementation(async () => {
       await connection.promise
@@ -241,8 +260,9 @@ describe('apply (plugin lifecycle)', () => {
   it('logs error and registers no tools when connect fails; dispose closes the client', async () => {
     mockConnect.mockRejectedValue(new Error('connection refused'))
 
-    await apply(ctx, stdioConfig)
+    await apply(ctx, nonFatalStdioConfig)
 
+    await vi.waitFor(() => { expect(mockConnect).toHaveBeenCalled() })
     expect(mockListTools).not.toHaveBeenCalled()
     expect(ctx.tools.get('mcp__srv__remote')).toBeUndefined()
 
@@ -392,7 +412,7 @@ describe('apply (plugin lifecycle)', () => {
       url: 'http://localhost:3000/mcp',
       headers: { Authorization: 'Bearer x' },
       toolCallTimeoutMs: 30_000,
-      failOnStartupError: false,
+      failOnStartupError: true,
     }
 
     await apply(ctx, httpConfig)
